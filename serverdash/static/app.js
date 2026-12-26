@@ -2,7 +2,7 @@
 // #sd-root dazu und in der Fußzeile die Statuszeile.
 import { areaChart } from './chart.js'
 import { CATEGORIES, colorVar, isDir, label, Treemap } from './treemap.js'
-import { api, bar, bytes, confirm, count, day, dialog, duration, h, percent, plural, segmented, showLogs, stamp } from './ui.js'
+import { api, bar, bytes, confirm, count, day, dialog, duration, h, percent, plural, segmented, showLogs, stamp, hideTip, tip, uptime } from './ui.js'
 
 const REFRESH = 10_000
 const state = {
@@ -10,6 +10,7 @@ const state = {
   load: { metric: 'mem', range: '24h', group: null, key: null },
   services: { filter: 'wichtig', text: '', stopped: new Set() },
   security: { filter: 'hits' },
+  sites: { filter: 'all', range: 'all', open: new Set() },
 }
 
 // ---------- Statuszeile ----------
@@ -44,7 +45,7 @@ function overview(root) {
   const top = h('div', { class: 'sd-panel' })
   root.append(meters, h('div', { class: 'sd-split sd-section' },
     h('section', {}, h('h3', {}, 'Meldungen'), alerts), h('section', {}, h('h3', {}, 'Größte Verbraucher im Arbeitsspeicher'), top)))
-  let security = null
+  let security = null, sites = null
   api('bsi', {}, true).then((r) => { security = r; if (last) draw(last) }, () => {})
   let last = null
 
@@ -78,6 +79,8 @@ function overview(root) {
       for (const url of security.broken_sources) lines.push(line('W', `Paketquelle ${new URL(url).host} lässt sich nicht laden, Updates daraus fehlen`, 'Sicherheit'))
       if (security.reboot) lines.push(line('W', 'Ein Neustart steht aus, damit Updates wirksam werden', 'Sicherheit'))
     }
+    // Was noch nie erreichbar war, ist keine neue Störung und steht nur im Reiter Webseiten
+    for (const x of sites?.sites ?? []) if (x.seen && !x.up) lines.push(line('E', `${x.key} ist nicht erreichbar: ${x.reason}`, 'Webseiten'))
     for (const n of o.containers.stopped) lines.push(line('I', `Container ${n} ist gestoppt`, 'Container'))
     if (!lines.length) lines.push(line('S', 'Alle Dienste und Container laufen, Speicher ist genug frei', 'Container'))
     alerts.replaceChildren(...lines)
@@ -88,7 +91,7 @@ function overview(root) {
         h('span', { class: 'sd-line-main' }, nameOf(key), ' ', h('span', { class: 'sd-muted sd-small' }, KIND[key[0]])), bar(value / m.h.mem_total, false), h('span', { class: 'sd-num' }, bytes(value)))))
     }
   }
-  return poll(async (auto, alive) => { const o = await api('overview', {}, auto); if (alive()) { draw(o); statusInfo(o) } })
+  return poll(async (auto, alive) => { const o = await api('overview', {}, auto); sites = await api('sites', { range: '24h' }, true).catch(() => sites); if (alive()) { draw(o); statusInfo(o) } })
 }
 function statusInfo(o) {
   info.replaceChildren(h('span', { title: 'Betriebssystem' }, o.os), h('span', { title: 'Laufzeit' }, `Laufzeit ${duration(o.uptime)}`), h('span', { title: 'Letzte Messung' }, `Stand ${new Date().toLocaleTimeString('de-DE')}`))
@@ -349,6 +352,97 @@ function services(root) {
   return poll(refresh, 15_000)
 }
 
+// ---------- Webseiten ----------
+const span = (seconds) => (seconds < 60 ? 'unter 1 Min.' : seconds < 3600 ? `${Math.round(seconds / 60)} Min.` : duration(seconds))
+
+/** Zeitleiste: grün erreichbar, rot gestört, grau nicht gemessen. */
+function strip(site, begin, now) {
+  const width = Math.max(1, now - begin), from = Math.max(begin, site.since)
+  const piece = (cls, start, end) => {
+    const el = h('i', { class: cls })
+    el.style.setProperty('left', `${((start - begin) / width) * 100}%`)
+    el.style.setProperty('width', `${((end - start) / width) * 100}%`)
+    return el
+  }
+  const at = (t) => {
+    const down = site.downs.find(([a, b]) => t >= a && t <= b)
+    if (down) return ['Gestört', `${down[2]}, ${span(down[1] - down[0])}`]
+    return t < from || site.gaps.some(([a, b]) => t > a && t < b) ? ['Nicht gemessen', ''] : ['Erreichbar', '']
+  }
+  return h('span', { class: 'sd-strip', role: 'img', 'aria-label': `${uptime(site.uptime)} erreichbar, ${plural(site.count, 'Störung', 'Störungen')}`,
+    onpointermove: (e) => {
+      const box = e.currentTarget.getBoundingClientRect(), t = begin + ((e.clientX - box.left) / box.width) * width, [word, more] = at(t)
+      tip(e.clientX, e.clientY, h('div', {}, h('b', {}, word), ` · ${stamp(t)}`), more && h('div', { class: 'sd-muted' }, more))
+    }, onpointerleave: hideTip },
+    piece('sd-strip-up', from, now), site.gaps.map(([a, b]) => piece('sd-strip-gap', a, b)), site.downs.map(([a, b]) => piece('sd-strip-down', a, b)))
+}
+
+function websites(root) {
+  const s = state.sites
+  const facts = h('div', { class: 'sd-panel sd-facts' }), filter = h('div'), range = h('div'), checked = h('span', { class: 'sd-muted sd-small' })
+  const note = h('p', { class: 'sd-note' }), list = h('div', { class: 'sd-panel' }, h('p', { class: 'sd-empty' }, 'Wird geladen …')), links = h('div', { class: 'sd-section' })
+  const again = button('Jetzt prüfen', async () => {
+    again.disabled = true
+    const before = data?.checked
+    try {
+      await api('sites_refresh')
+      for (let i = 0; i < 30 && root.isConnected && data?.checked === before; i++) { await new Promise((done) => setTimeout(done, 1500)); await refresh() }
+    } catch (e) { say('E', e.message) }
+    again.disabled = false
+  })
+  root.append(facts, h('div', { class: 'sd-row sd-section' }, filter, range, h('span', { class: 'sd-spacer' }), checked, again), note, list, links)
+  let data = null
+  const STATES = (x) => (x.up ? ['sd-ok', 'erreichbar'] : x.seen ? ['sd-error', 'gestört'] : ['sd-warn', 'nie erreicht'])
+
+  function row(x) {
+    const [cls, word] = STATES(x)
+    const answer = x.up ? `HTTP ${x.status} in ${count(x.ms)} ms${x.internal ? ' · nur auf dem Server, ohne öffentliche Adresse' : ''}` : x.reason
+    return h('details', { class: 'sd-site', open: s.open.has(x.key), ontoggle: (e) => { s.open[e.currentTarget.open ? 'add' : 'delete'](x.key) } },
+      h('summary', { 'data-key': x.key }, h('span', { class: `sd-badge ${cls}` }, word),
+        h('span', {}, h('span', { class: 'sd-cell-main' }, x.key), h('div', { class: 'sd-cell-sub' }, answer)),
+        strip(x, data.begin, data.now), h('span', { class: 'sd-num' }, uptime(x.uptime))),
+      h('div', { class: 'sd-site-body' },
+        h('p', { class: 'sd-mono' }, x.way.join(' → ')), x.note && h('p', {}, x.note),
+        h('p', { class: 'sd-muted' }, `Gemessen seit ${stamp(x.since)}. Im gewählten Zeitraum ${span(x.observed)} beobachtet, ${x.count ? plural(x.count, 'Störung', 'Störungen') : 'keine Störung'}.`),
+        x.downs.length > 0 && h('div', { class: 'sd-table-wrap' }, h('table', { class: 'sd-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Beginn'), h('th', {}, 'Dauer'), h('th', {}, 'Grund'))),
+          h('tbody', {}, x.downs.slice(-20).reverse().map(([a, b, why]) => h('tr', {}, h('td', { class: 'sd-nowrap' }, stamp(a)), h('td', { class: 'sd-nowrap' }, span(b - a)), h('td', {}, why)))))),
+        !x.internal && h('p', {}, h('a', { class: 'sd-link', href: x.url, target: '_blank', rel: 'noreferrer' }, `${x.key} öffnen`))))
+  }
+  function draw() {
+    const all = data.sites, up = all.filter((x) => x.up).length, broken = all.filter((x) => x.seen && !x.up).length, never = all.length - up - broken
+    const fact = (value, text) => h('div', { class: 'sd-fact' }, h('b', {}, value), h('span', { class: 'sd-muted sd-small' }, text))
+    const server = data.server
+    facts.replaceChildren(fact(`${count(up)} von ${count(all.length)}`, 'Webseiten erreichbar'), fact(count(broken), 'gestört, vorher erreichbar'), fact(count(never), 'seit Beginn der Messung nie erreicht'),
+      ...(server ? [fact(duration(data.now - server.boot), `Laufzeit des Servers seit dem letzten Start am ${stamp(server.boot)}`)] : []))
+    filter.replaceChildren(segmented('Auswahl', [['all', 'Alle'], ['bad', 'Nicht erreichbar'], ['apache', 'Apache'], ['tunnel', 'Tunnel']], s.filter, (f) => { s.filter = f; draw() }))
+    range.replaceChildren(segmented('Zeitraum', [['24h', '24 Std.'], ['7d', '7 Tage'], ['30d', '30 Tage'], ['all', 'Gesamt']], s.range, (r) => { s.range = r; refresh().catch((e) => say('E', e.message)) }))
+    checked.textContent = data.checked ? `Geprüft ${new Date(data.checked * 1000).toLocaleTimeString('de-DE')}` : 'Erste Prüfung läuft …'
+    note.textContent = data.first ? `Jede Adresse wird jede Minute so aufgerufen, wie ein Besucher es tut. Gemessen wird dauerhaft seit ${stamp(data.first)}. War der Server aus, zählt das als Ausfall.` : ''
+    if (data.error) say('E', data.error)
+    const shown = all.filter((x) => ({ all: true, bad: !x.up, apache: x.apache, tunnel: x.tunnel })[s.filter])
+    const focus = document.activeElement?.dataset?.key
+    list.replaceChildren(...(shown.length ? shown.map(row) : [h('p', { class: 'sd-empty' }, !data.checked ? 'Die erste Prüfung läuft.' : all.length ? 'Keine Webseite in dieser Auswahl.' : 'Auf diesem Server gibt es weder Apache-Seiten noch Tunnel-Routen.')]))
+    if (focus) list.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true })
+    const apache = all.filter((x) => x.apache).length
+    links.replaceChildren(h('h3', {}, 'Worüber die Webseiten laufen'), h('div', { class: 'sd-panel sd-table-wrap' }, h('table', { class: 'sd-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Weg'), h('th', {}, 'Zustand'), h('th', { class: 'sd-num' }, 'Adressen'))),
+      h('tbody', {}, data.ports.length > 0 && h('tr', {}, h('td', {}, h('div', { class: 'sd-cell-main' }, 'Apache'), h('div', { class: 'sd-cell-sub' }, `Port ${data.ports.join(', ')}`)), h('td', {}, 'Details im Reiter Dienste unter apache2'), h('td', { class: 'sd-num' }, count(apache))),
+        data.tunnels.map((t) => h('tr', {}, h('td', {}, h('div', { class: 'sd-cell-main' }, 'Cloudflare-Tunnel'), h('div', { class: 'sd-cell-sub' }, `Connector ${t.id}`)),
+          h('td', {}, h('span', { class: `sd-badge ${t.connections ? 'sd-ok' : 'sd-error'}` }, t.connections ? 'verbunden' : 'getrennt'), h('div', { class: 'sd-cell-sub' }, plural(t.connections, 'Verbindung zu Cloudflare', 'Verbindungen zu Cloudflare'))), h('td', { class: 'sd-num' }, count(t.routes)))),
+        !data.tunnels.length && all.some((x) => x.tunnel) && h('tr', {}, h('td', { class: 'sd-cell-main' }, 'Cloudflare-Tunnel'), h('td', {}, h('span', { class: 'sd-badge sd-error' }, 'läuft nicht')), h('td', { class: 'sd-num' }, count(all.filter((x) => x.tunnel).length)))))),
+      ...(server ? [h('p', { class: 'sd-note sd-small' }, `Der Server hat seit ${stamp(server.since)} ${plural(server.starts, 'Start', 'Starts')} aufgezeichnet${server.hard ? `, davon ${count(server.hard)} ohne vorheriges Herunterfahren (zum Beispiel Absturz oder harter Neustart). Wie lange er dabei aus war, ist für die Zeit vor Beginn der Messung nicht bekannt` : ''}.`)] : []))
+  }
+  let wanted = 0
+  async function refresh(auto = false, alive = () => true) {
+    const mine = ++wanted, next = await api('sites', { range: s.range }, auto)
+    if (!alive() || mine !== wanted || JSON.stringify(data) === JSON.stringify(next)) return
+    data = next
+    draw()
+  }
+  const stop = poll(refresh, 15_000)
+  return () => { stop(); hideTip() }
+}
+
 // ---------- Updates ----------
 /** Wartet auf das Ende des laufenden Auftrags. Ein Aussetzer ist normal: Ein Update kann auch das Dashboard neu starten. */
 async function finished(onstate = () => {}, alive = () => true) {
@@ -509,7 +603,7 @@ function security(root) {
 }
 
 // ---------- In Homepage einsetzen ----------
-const VIEWS = { 'Übersicht': overview, Belegung: usage, Verbrauch: load, Container: containers, Dienste: services, Sicherheit: security }
+const VIEWS = { 'Übersicht': overview, Belegung: usage, Verbrauch: load, Container: containers, Dienste: services, Webseiten: websites, Sicherheit: security }
 let current = null, leave = null, root = null
 function sync() {
   const page = document.querySelector('#inner_wrapper > div'), footer = document.getElementById('footer')

@@ -49,6 +49,9 @@ for f in homepage/*; do
   case "$f" in *custom.*) ;; *) [ -e "$target" ] && continue ;; esac
   install -m 640 -o serverdash -g serverdash "$f" "$target"
 done
+# Neuer Reiter für bestehende Installationen
+layout=/etc/serverdash/homepage/settings.yaml
+grep -q '^  Modul Webseiten:' "$layout" || sed -i 's/^  Modul Sicherheit:/  Modul Webseiten:\n    tab: Webseiten\n&/' "$layout"
 address="$(hostname -I | cut -d' ' -f1)"
 if [ ! -e /etc/serverdash/homepage/services.yaml ]; then
   docker ps --format '{{json .}}' | python3 deploy/services.py "$address" > /etc/serverdash/homepage/services.yaml

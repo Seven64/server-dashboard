@@ -22,6 +22,8 @@ export function bytes(n) {
   while (n >= 1023.5 && i < units.length - 1) { n /= 1024; i++ }
   return `${(n < 10 && i > 1 ? nf1 : i > 2 ? nf1 : nf0).format(n)} ${units[i]}`
 }
+/** Uptime nie aufrunden: 100 % gibt es nur ohne jede Störung. */
+export const uptime = (share) => (share === null ? '–' : share === 1 ? '100 %' : `${nf(2).format(Math.floor(share * 10000) / 100)} %`)
 export const percent = (n) => (n === null || n === undefined ? '–' : `${(n < 10 ? nf1 : nf0).format(n)} %`)
 export const count = (n) => nf0.format(n)
 export const plural = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`

@@ -2,6 +2,7 @@
 über einen Unix-Socket. Es gibt bewusst keine Operation, die etwas löscht. Ändern kann er nur zweierlei: Container und
 Dienste starten, stoppen, neu starten, und ein geprüftes Update beim Dienst serverdash-update anfordern."""
 import collections
+import datetime
 import glob
 import http.client
 import json
@@ -451,6 +452,68 @@ def listeners():
     except AgentError:
         pass
     return [{"port": p, "process": names.get(p) or n} for p, n in sorted(found.items())]
+
+
+def apache_lines(path, root="/etc/apache2", depth=0):
+    """Alle wirksamen Zeilen der Apache-Konfiguration, Include-Dateien eingeschlossen."""
+    for line in re.sub(r"\\\n", " ", read(path)).splitlines():
+        line = line.strip()
+        m = re.match(r"Include(?:Optional)?\s+(.+)", line, re.I)
+        if m and depth < 8:
+            pattern = os.path.join(root, m[1].strip().strip('"'))
+            for name in sorted(glob.glob(os.path.join(pattern, "**") if os.path.isdir(pattern) else pattern, recursive=True)):
+                if os.path.isfile(name):
+                    yield from apache_lines(name, root, depth + 1)
+        elif line and line[0] != "#":
+            yield line
+
+
+def parse_apache(lines):
+    """(VirtualHosts, Ports). apache2ctl -S wüsste das auch, braucht aber Netzwerkrechte, die der Agent nicht hat."""
+    vhosts, ports, v = [], set(), None
+    for line in lines:
+        words = [a or b for a, b in re.findall(r'"([^"]*)"|(\S+)', line)]
+        key, args = words[0].lower(), words[1:]
+        if key == "listen" and args:
+            ports.add(int(args[0].rpartition(":")[2]))
+        elif key == "<virtualhost" and args:
+            port = args[0].rstrip(">").rpartition(":")[2]
+            v = {"names": [], "port": int(port) if port.isdigit() else 80, "target": ""}
+        elif key == "</virtualhost>" and v:
+            if v["names"]:
+                vhosts.append(v)
+            v = None
+        elif v and key in ("servername", "serveralias"):
+            v["names"] += [re.sub(r"^\w+://|:\d+$", "", a).lower() for a in args]
+        elif v and key == "documentroot" and args:
+            v["target"] = v["target"] or args[0]
+        elif v and key == "proxypass" and args[:1] == ["/"] and len(args) > 1:
+            v["target"] = args[1]
+        elif v and key in ("redirect", "redirectpermanent", "redirecttemp") and args[-2:-1] == ["/"]:
+            v["target"] = "Weiterleitung zu " + args[-1]
+    return vhosts, sorted(ports)
+
+
+def parse_boots(text):
+    """Aus last -x: seit wann die Aufzeichnung reicht, Zahl der Starts und wie viele davon ohne vorheriges Herunterfahren."""
+    events = sorted((datetime.datetime.fromisoformat(m[2]).timestamp(), m[1]) for m in
+                    re.finditer(r"^(reboot|shutdown)\s.*?(\d{4}-\d\d-\d\dT[\d:]+[+-]\d\d:\d\d)", text, re.M))
+    boots = [i for i, e in enumerate(events) if e[1] == "reboot"]
+    return {"since": events[boots[0]][0], "starts": len(boots), "hard": sum(events[i - 1][1] == "reboot" for i in boots if i)} if boots else None
+
+
+def op_sites(_):
+    """Was der Webdienst zum Überwachen der Webseiten wissen muss."""
+    vhosts, ports = parse_apache(apache_lines("/etc/apache2/apache2.conf"))
+    tunnels = re.findall(r'\s(127\.0\.0\.1:\d+)\s.*\("cloudflared"', run(["ss", "-tlnpH"], 10, check=False))
+    boot = time.time() - float(read("/proc/uptime", "0").split()[0])
+    try:
+        server = parse_boots(run(["last", "-x", "--time-format", "iso", "reboot", "shutdown"], 10, check=False))
+    except (AgentError, OSError):
+        server = None  # Debian 13 hat last nicht mehr dabei
+    return {"vhosts": vhosts, "ports": ports, "tunnels": sorted(set(tunnels)), "boot": boot,
+            "addresses": run(["hostname", "-I"], 10, check=False).split(),
+            "server": {**(server or {"since": boot, "starts": 1, "hard": 0}), "boot": boot}}
 
 
 def newer_image(c):

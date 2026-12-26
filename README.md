@@ -9,6 +9,7 @@ Passwortgeschützte Startseite für einen Linux-Server. Basis ist [Homepage](htt
 | Verbrauch | Verlauf über 1 Stunde bis 7 Tage, aufschlüsselbar bis zum einzelnen Container, Dienst und Prozess |
 | Container | Zustand, Verbrauch, Log, Start, Stop, Neustart |
 | Dienste | dasselbe für systemd-Dienste |
+| Webseiten | alle Apache-Seiten und Cloudflare-Tunnel-Routen, jede Minute geprüft, mit dauerhafter Uptime je Adresse |
 | Sicherheit | BSI-Meldungen (CERT-Bund), abgeglichen mit der installierten Software, mit Update-Knopf |
 
 Löschen kann das Dashboard nichts.
@@ -29,7 +30,7 @@ Am Ende nennt das Skript die Adresse und ein zufälliges Initialpasswort. Nach d
 
 ```
 Browser ──HTTPS──> serverdash-web ──────> Homepage (Container, nur 127.0.0.1:3010)
-                   Login, Sperre, BSI
+                   Login, Sperre, BSI, Webseiten-Prüfung
                         │ Unix-Socket
                         v
                    serverdash-agent ────> misst, schaltet, liest Logs (root, schreibgeschützt)
@@ -40,7 +41,7 @@ Browser ──HTTPS──> serverdash-web ──────> Homepage (Containe
 
 | Ordner | Inhalt |
 |---|---|
-| `serverdash/` | Python-Programm ohne Zusatzpakete: `web.py`, `agent.py`, `update.py`, `scan.py`, `bsi.py`, `auth.py` |
+| `serverdash/` | Python-Programm ohne Zusatzpakete: `web.py`, `agent.py`, `update.py`, `scan.py`, `bsi.py`, `sites.py`, `auth.py` |
 | `serverdash/static/` | Oberfläche ohne Build-Schritt: Layout, Treemap, Graph, Login |
 | `homepage/` | Konfiguration für Homepage |
 | `deploy/` | Installation, systemd-Dienste, Compose-Datei |

@@ -12,6 +12,42 @@
 
 **Tastatur.** Auf der Seite lostippen öffnet die Schnellsuche von Homepage.
 
+## Webseiten und Uptime
+
+Der Reiter „Webseiten“ füllt sich selbst. Du musst nichts eintragen, auch nicht auf einem weiteren Server.
+
+| Quelle | Woher | Was in der Liste steht |
+|---|---|---|
+| Apache | `/etc/apache2/apache2.conf` mit allen eingebundenen Dateien | jeder `ServerName` und `ServerAlias` |
+| Cloudflare-Tunnel | Auskunft des laufenden `cloudflared` auf `127.0.0.1` | jede Route mit Hostnamen, auch getrennt nach Pfad |
+
+Namen ohne Punkt (`localhost`) und Platzhalter (`*.example.org`) fehlen, weil sie keine einzelne Adresse sind. Neue Seiten und Routen erscheinen nach spätestens einer Minute. Aufgeklappt zeigt jede Zeile den Weg der Anfrage, zum Beispiel `Cloudflare-Tunnel → http://localhost → Apache → /var/www/html`, und die letzten 20 Störungen.
+
+**So wird geprüft.** Jede Minute ruft das Dashboard jede Adresse so auf wie ein Besucher, also über DNS und Cloudflare.
+
+- Jede Antwort unter 500 zählt als erreichbar, auch Weiterleitungen, Anmeldeseiten und 404. Ob der Inhalt stimmt, prüft das Dashboard nicht.
+- Eine Störung zählt erst, wenn auch ein zweiter Versuch nach 5 Sekunden scheitert.
+- Zu einer Störung sucht das Dashboard den Grund auf dem Server, zum Beispiel „Auf diesem Server läuft an Port 3000 nichts“.
+- Apache-Seiten ohne DNS-Eintrag prüft es direkt auf dem Server und kennzeichnet sie.
+
+**So entsteht die Uptime.** Erreichbare Zeit geteilt durch beobachtete Zeit, dauerhaft seit der ersten Messung und ohne Löschfrist. Zusätzlich gibt es 24 Stunden, 7 und 30 Tage.
+
+| Zeit | Zählt als |
+|---|---|
+| Server war aus oder startete neu | Ausfall, ab der letzten Messung bis zum Start |
+| Nur das Dashboard stand, zum Beispiel beim Aktualisieren | bis 5 Minuten wie der Zustand danach, darüber „nicht gemessen“ |
+| Vor der ersten Messung | nicht enthalten, weil es dazu keine Daten gibt |
+
+100 % steht nur da, wenn es keine einzige Störung gab; gerundet wird immer ab. Der Verlauf hängt am Namen: Verschwindet eine Adresse und kommt wieder, geht er weiter.
+
+| Zustand | Bedeutung |
+|---|---|
+| erreichbar | letzte Prüfung erfolgreich |
+| gestört | war schon erreichbar und ist es gerade nicht; steht auch unter „Meldungen“ in der Übersicht |
+| nie erreicht | seit Beginn der Messung nie erreichbar, meist eine alte Route oder ein alter Eintrag |
+
+Grenzen: Geprüft wird vom Server selbst aus. Fällt er oder seine Internetverbindung aus, kann er das erst danach eintragen und dich nicht benachrichtigen. Zeigt der DNS-Eintrag einer Apache-Seite auf einen anderen Server, misst das Dashboard jenen. In den Zugriffslogs erscheinen die Prüfungen als `server-dashboard-monitor`.
+
 ## Sicherheitsbericht und Updates
 
 Alle 3 Stunden holt das Dashboard die Meldungen des [Warn- und Informationsdienstes des BSI](https://wid.cert-bund.de/) und hebt sie 120 Tage auf. Der Agent ermittelt alle 6 Stunden selbst, was installiert ist und wo es etwas Neueres gibt:
@@ -58,7 +94,7 @@ Weitere Produkte mit abweichenden Namen ergänzt du in `serverdash/bsi.py` in de
 | `/opt/serverdash` | Programm und Compose-Datei |
 | `/etc/serverdash` | Zertifikat, Port (`web.env`), Homepage-Konfiguration |
 | `/var/lib/serverdash` | Verlauf, letzter Scan, letztes Update |
-| `/var/lib/serverdash-web` | Passwort-Hash, BSI-Meldungen |
+| `/var/lib/serverdash-web` | Passwort-Hash, BSI-Meldungen, Uptime-Verlauf (`uptime.db`), letzte Tunnel-Routen (`routes.json`) |
 
 ## Fehlersuche
 
@@ -67,6 +103,7 @@ Weitere Produkte mit abweichenden Namen ergänzt du in `serverdash/bsi.py` in de
 | Seite lädt gar nicht | Firewall oder Dienst: `systemctl status serverdash-web` |
 | „Homepage startet gerade oder ist gestoppt“ | `docker logs homepage`, dann `docker compose --project-directory /opt/serverdash up -d` |
 | „Der Agent antwortet nicht“ | `journalctl -u serverdash-agent -n 50` |
+| Tunnel-Routen fehlen im Reiter Webseiten | `ss -tlnp \| grep cloudflared` muss eine Adresse auf `127.0.0.1` zeigen. Läuft `cloudflared` in einem Container, sieht das Dashboard seine Routen nicht |
 | Cloudflare zeigt Fehler 502 | In der Route des Tunnels die Zertifikatsprüfung ausschalten und als Service `https://localhost:9443` eintragen |
 | Passwort vergessen oder gesperrt | auf dem Server `serverdash-passwort`; `systemctl restart serverdash-web` hebt die Sperre auf |
 | Warnung zu einer Paketquelle | meist ein abgelaufener Schlüssel: `apt-get update` nennt ihn, der Anbieter der Quelle erklärt den Tausch |
@@ -74,7 +111,7 @@ Weitere Produkte mit abweichenden Namen ergänzt du in `serverdash/bsi.py` in de
 
 ## Entwickeln
 
-`tests/dev.py` startet den Webdienst lokal auf `http://localhost:9500` mit einem Testpasswort (steht in der Datei) und spricht über einen SSH-Tunnel mit einem echten Server. Den Tunnel-Befehl nennt der Kopf der Datei. `tests/flow.js`, `tests/looks.js`, `tests/password.js` und `tests/update.js` sind Klickstrecken für Playwright.
+`tests/dev.py` startet den Webdienst lokal auf `http://localhost:9500` mit einem Testpasswort (steht in der Datei) und spricht über einen SSH-Tunnel mit einem echten Server. Den Tunnel-Befehl nennt der Kopf der Datei. `tests/flow.js`, `tests/looks.js`, `tests/password.js`, `tests/sites.js` und `tests/update.js` sind Klickstrecken für Playwright.
 
 Die Homepage-Version ist in `deploy/compose.yaml` festgelegt, weil das Layout an ihrem Markup hängt. Prüfe nach einer Anhebung alle Reiter hell, dunkel und in Smartphone-Breite. Neue Reiter brauchen einen Eintrag in `homepage/settings.yaml` und eine Funktion in `VIEWS` (`serverdash/static/app.js`).
 

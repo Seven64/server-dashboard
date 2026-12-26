@@ -1,5 +1,6 @@
 """Lokaler Testlauf: echter Agent und echte Homepage über SSH-Tunnel, eigenes Testpasswort, nur auf 127.0.0.1.
-Tunnel: ssh -N -L 127.0.0.1:9701:/run/serverdash/agent.sock -L 127.0.0.1:3010:127.0.0.1:3010 root@SERVER"""
+Tunnel: ssh -N -L 127.0.0.1:9701:/run/serverdash/agent.sock -L 127.0.0.1:3010:127.0.0.1:3010 \
+        -L 127.0.0.1:20241:127.0.0.1:20241 root@SERVER"""
 import os
 import sys
 

@@ -246,6 +246,22 @@ button.sd-entry { cursor: pointer; }
 .sd-advisory-body p { margin-bottom: var(--space-2); }
 .sd-advisory-list { max-height: 480px; margin: 0 var(--space-3) var(--space-3) calc(72px + 2 * var(--space-3)); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 
+/* ---------- Webseiten ---------- */
+.sd-nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sd-site { border-top: 1px solid var(--line); }
+.sd-site:first-child { border-top: 0; }
+.sd-site summary { display: grid; grid-template-columns: 88px minmax(0, 1fr) minmax(120px, 34%) 68px; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); list-style: none; cursor: pointer; }
+.sd-site summary::-webkit-details-marker { display: none; }
+.sd-site summary:hover { background: var(--sunken); }
+.sd-site summary:focus-visible { outline-offset: -2px !important; }
+.sd-site-body { display: grid; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) calc(88px + 2 * var(--space-3)); }
+.sd-site-body p { max-width: 80ch; overflow-wrap: anywhere; }
+.sd-strip { position: relative; display: block; height: 20px; border-radius: 4px; overflow: hidden; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
+.sd-strip i { position: absolute; inset-block: 0; }
+.sd-strip-up { background: color-mix(in srgb, var(--ok) 55%, var(--surface)); }
+.sd-strip-gap { background: var(--sunken); }
+.sd-strip-down { min-width: 2px; background: var(--error); }
+
 /* ---------- Dialoge, Meldungen, Statuszeile ---------- */
 .sd-update { width: min(760px, calc(100vw - 32px)); padding: var(--space-4); }
 .sd-update p { margin: var(--space-2) 0 var(--space-3); color: var(--ink-muted); }
@@ -299,6 +315,9 @@ button.sd-entry { cursor: pointer; }
   .sd-stack .sd-cell-actions { justify-content: flex-start; margin-top: var(--space-1); }
   .sd-advisory summary { grid-template-columns: 64px minmax(0, 1fr); }
   .sd-advisory summary > :last-child { grid-column: 2; justify-self: start; }
+  .sd-site summary { grid-template-columns: 88px minmax(0, 1fr) auto; }
+  .sd-site summary > .sd-strip { grid-row: 2; grid-column: 1 / -1; }
+  .sd-site-body { padding-left: var(--space-3); }
   .sd-advisory { grid-template-columns: minmax(0, 1fr); }
   .sd-advisory-fix { padding: 0 var(--space-3) var(--space-3) calc(64px + 2 * var(--space-3)); align-items: flex-start; }
   .sd-advisory-body { padding-left: var(--space-3); }

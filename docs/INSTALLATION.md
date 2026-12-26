@@ -98,7 +98,7 @@ Danach in der Fußzeile auf das Neuladen-Symbol klicken.
 
 ## Aktualisieren
 
-Im Repo `git pull`, dann denselben Befehl wie beim Einrichten erneut ausführen. Passwort, Zertifikat, Verlauf und deine Homepage-Einstellungen bleiben erhalten. Überschrieben werden nur `custom.css` und `custom.js`.
+Im Repo `git pull`, dann denselben Befehl wie beim Einrichten erneut ausführen. Passwort, Zertifikat, Verlauf, Uptime und deine Homepage-Einstellungen bleiben erhalten. Überschrieben werden nur `custom.css` und `custom.js`; in `settings.yaml` ergänzt das Skript neue Reiter. Offene Sitzungen enden dabei, du meldest dich danach neu an.
 
 ## Entfernen
 

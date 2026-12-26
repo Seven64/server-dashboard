@@ -34,5 +34,7 @@ layout:
     tab: Container
   Modul Dienste:
     tab: Dienste
+  Modul Webseiten:
+    tab: Webseiten
   Modul Sicherheit:
     tab: Sicherheit

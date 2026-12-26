@@ -16,7 +16,7 @@ import urllib.parse
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import auth, bsi
+from . import auth, bsi, sites
 
 AGENT = os.environ.get("SERVERDASH_AGENT", "/run/serverdash/agent.sock")
 HOMEPAGE = os.environ.get("SERVERDASH_HOMEPAGE", "127.0.0.1:3010")
@@ -69,6 +69,9 @@ def ask(op, args=None):
 
 AUTH = auth.Auth()
 ADVISORIES = bsi.Advisories(lambda: ask("security"))
+MONITOR = sites.Monitor(ask)
+# Antworten, die der Webdienst selbst zusammenstellt
+OWN_OPS = {"bsi": lambda args: ADVISORIES.report(), "sites": lambda args: MONITOR.report(args.get("range"))}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -220,14 +223,14 @@ class Handler(BaseHTTPRequestHandler):
         if op == "logout":
             AUTH.logout(self.token())
             return self.json(200, {}, [("Set-Cookie", f"{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
-        if op == "bsi_refresh":
-            ADVISORIES.wake.set()
+        if op in ("bsi_refresh", "sites_refresh"):
+            (ADVISORIES if op == "bsi_refresh" else MONITOR).wake.set()
             return self.json(200, {})
-        if op != "bsi" and op not in AGENT_OPS:
+        if op not in OWN_OPS and op not in AGENT_OPS:
             return self.json(404, {"error": "Nicht gefunden."})
         action = op.endswith("_action") or op == "update_start"
         try:
-            data = ADVISORIES.report() if op == "bsi" else ask(op, args)
+            data = OWN_OPS[op](args) if op in OWN_OPS else ask(op, args)
         except AgentError as e:
             if action:
                 self.audit(f"{args.get('action') or args.get('mode')!r} fehlgeschlagen: {e}")
@@ -298,6 +301,7 @@ def main():
         server.context.minimum_version = ssl.TLSVersion.TLSv1_2
         server.context.load_cert_chain(CERT, KEY)
     ADVISORIES.start()
+    MONITOR.start()
     print(f"Bereit auf {LISTEN}", flush=True)
     server.serve_forever()
 
