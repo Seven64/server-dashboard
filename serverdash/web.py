@@ -26,7 +26,7 @@ CERT, KEY = "/etc/serverdash/tls/cert.pem", "/etc/serverdash/tls/key.pem"
 PLAIN = os.environ.get("SERVERDASH_PLAIN") == "1" and LISTEN.startswith("127.0.0.1:")
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 TYPES = {"js": "text/javascript", "css": "text/css", "html": "text/html", "svg": "image/svg+xml"}
-PUBLIC = {"login.js", "login.css", "theme.css", "mark.svg"}
+PUBLIC = {"login.js", "password.js", "login.css", "theme.css", "mark.svg"}
 COOKIE = "__Host-serverdash"
 BODY_LIMIT = 64 << 10
 AGENT_OPS = {"overview", "history", "processes", "containers", "container_action", "container_logs", "services",
@@ -139,7 +139,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/sd/api/login" and post:
             return self.login(body)
         # Automatische Abfragen halten eine verlassene Sitzung nicht am Leben
-        touch = path == "/" or path.startswith("/sd/api/") and self.headers.get("X-Automatic") != "1"
+        touch = path in ("/", "/sd/password") or path.startswith("/sd/api/") and self.headers.get("X-Automatic") != "1"
         signed_in = AUTH.check(self.token(), touch)
         if path == "/sd/login":
             return self.send(303, extra=[("Location", "/")]) if signed_in else self.static("login.html")
@@ -147,6 +147,15 @@ class Handler(BaseHTTPRequestHandler):
             if "text/html" in self.headers.get("Accept", "") and not post:
                 return self.send(303, extra=[("Location", "/sd/login")])
             return self.json(401, {"error": "Bitte melde dich neu an."})
+        if path == "/sd/password":
+            return self.static("password.html")
+        if path == "/sd/api/password" and post:
+            return self.password(body)
+        # Mit dem Initialpasswort geht nur eines: ein eigenes setzen
+        if (auth.load() or (0, 0, True))[2] and path != "/sd/api/logout":
+            if "text/html" in self.headers.get("Accept", "") and not post:
+                return self.send(303, extra=[("Location", "/sd/password")])
+            return self.json(403, {"error": "Setze zuerst ein eigenes Passwort."})
         if path.startswith("/sd/static/"):
             return self.static(path[11:])
         if path.startswith("/sd/api/") and post:
@@ -157,23 +166,49 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_POST = do_GET
 
-    def login(self, body):
-        ip = self.ip()
-        left = AUTH.locked(ip)
+    def locked(self):
+        """Beantwortet die Anfrage selbst, wenn die Adresse gesperrt ist."""
+        left = AUTH.locked(self.ip())
         if left:
-            return self.json(429, {"error": f"Zu viele Fehlversuche. Versuch es in {left // 60 + 1} Minuten wieder."})
+            self.json(429, {"error": f"Zu viele Fehlversuche. Versuch es in {left // 60 + 1} Minuten wieder."})
+        return left > 0
+
+    def session(self, token):
+        self.json(200, {}, [("Set-Cookie", f"{COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Strict")])
+
+    def password(self, body):
+        if self.locked():
+            return
+        try:
+            data = json.loads(body)
+            current, new = data["current"], data["password"]
+        except (ValueError, KeyError, TypeError):
+            return self.json(400, {"error": "Ungültige Anfrage."})
+        reason = auth.problem(new, current)
+        if reason:
+            return self.json(400, {"error": reason})
+        token = AUTH.change(current, new, self.ip())
+        if not token:
+            self.audit("Passwortwechsel fehlgeschlagen")
+            return self.json(403, {"error": "Das bisherige Passwort stimmt nicht."})
+        self.audit("Passwort geändert")
+        self.session(token)
+
+    def login(self, body):
+        if self.locked():
+            return
         if not auth.load():
             return self.json(409, {"error": "Es ist noch kein Passwort gesetzt. Führe auf dem Server serverdash-passwort aus."})
         try:
             password = json.loads(body)["password"]
         except (ValueError, KeyError, TypeError):
             password = None
-        token = AUTH.login(password, ip)
+        token = AUTH.login(password, self.ip())
         if not token:
             self.audit("Anmeldung fehlgeschlagen")
             return self.json(401, {"error": "Das Passwort stimmt nicht."})
         self.audit("Anmeldung")
-        self.json(200, {}, [("Set-Cookie", f"{COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Strict")])
+        self.session(token)
 
     def api(self, op, body):
         try:

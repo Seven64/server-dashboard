@@ -21,10 +21,9 @@ Voraussetzungen: Debian 11 oder Ubuntu 22.04 (oder neuer), root-Zugang per SSH, 
 gh repo clone Seven64/server-dashboard
 cd server-dashboard
 bash deploy/push.sh root@203.0.113.10
-ssh -t root@203.0.113.10 serverdash-passwort
 ```
 
-Danach ist das Dashboard unter `https://203.0.113.10:9443` erreichbar, sofern die Firewall den Port durchlässt. Alle Wege und Einzelheiten: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+Am Ende nennt das Skript die Adresse und ein zufälliges Initialpasswort. Nach der ersten Anmeldung verlangt das Dashboard ein eigenes. Danach ist das Dashboard unter `https://203.0.113.10:9443` erreichbar, sofern die Firewall den Port durchlässt. Alle Wege und Einzelheiten: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ## Aufbau
 

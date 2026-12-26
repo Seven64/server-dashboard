@@ -65,6 +65,34 @@ class AuthTest(unittest.TestCase):
         self.assertFalse(self.auth.check(token))
 
 
+    def test_change_needs_the_old_password(self):
+        self.addCleanup(auth.save, PASSWORD)
+        old = self.auth.login(PASSWORD, "a")
+        self.assertIsNone(self.auth.change("falsch", "ein-neues-passwort", "a"))
+        self.assertTrue(self.auth.check(old))
+        new = self.auth.change(PASSWORD, "ein-neues-passwort", "a")
+        self.assertTrue(self.auth.check(new))
+        self.assertFalse(self.auth.check(old))
+        self.assertIsNone(self.auth.login(PASSWORD, "b"))
+
+    def test_guessing_the_old_password_locks(self):
+        for _ in range(auth.TRIES):
+            self.assertIsNone(self.auth.change("falsch", "ein-neues-passwort", "a"))
+        self.assertIsNone(self.auth.change(PASSWORD, "ein-neues-passwort", "a"))
+        self.assertTrue(self.auth.login(PASSWORD, "b"))
+
+    def test_initial_password_only_once(self):
+        self.addCleanup(auth.save, PASSWORD)
+        self.assertIsNone(auth.create_initial())
+        os.remove(auth.AUTH_FILE)
+        first = auth.create_initial()
+        self.assertRegex(first, r"^([a-z2-9]{5}-){3}[a-z2-9]{5}$")
+        self.assertTrue(auth.load()[2])
+        self.assertIsNone(auth.create_initial())
+        self.assertTrue(self.auth.change(first, "ein-neues-passwort", "a"))
+        self.assertFalse(auth.load()[2])
+
+
 class FakeAgent(socketserver.StreamRequestHandler):
     seen = []
 
@@ -141,6 +169,37 @@ class WebTest(unittest.TestCase):
         self.assertEqual((res.status, res.getheader("Location")), (303, "/sd/login"))
         self.assertEqual(before, (len(FakeAgent.seen), len(FakeHomepage.seen)))
         self.assertEqual(self.call("GET", "/sd/login")[0].status, 200)
+
+    def test_initial_password_opens_nothing_but_the_change(self):
+        self.addCleanup(auth.save, PASSWORD)
+        auth.save(PASSWORD, initial=True)
+        cookie = self.sign_in()
+        before = len(FakeAgent.seen), len(FakeHomepage.seen)
+        for path in ("/", "/api/services", "/sd/static/app.js"):
+            self.assertEqual(self.call("GET", path, cookie=cookie)[0].status, 403, path)
+        for op in ("overview", "container_action", "bsi"):
+            self.assertEqual(self.call("POST", "/sd/api/" + op, {}, cookie)[0].status, 403, op)
+        self.assertEqual(before, (len(FakeAgent.seen), len(FakeHomepage.seen)))
+        res, _ = self.call("GET", "/", cookie=cookie, Accept="text/html")
+        self.assertEqual((res.status, res.getheader("Location")), (303, "/sd/password"))
+        self.assertEqual(self.call("GET", "/sd/password", cookie=cookie)[0].status, 200)
+        res, _ = self.call("POST", "/sd/api/password", {"current": PASSWORD, "password": "ein-neues-passwort"}, cookie)
+        self.assertEqual(res.status, 200)
+        self.assertEqual(self.call("GET", "/", cookie=res.getheader("Set-Cookie").split(";")[0])[0].status, 200)
+        self.assertEqual(self.call("GET", "/", cookie=cookie)[0].status, 401)
+
+    def test_password_change_is_guarded(self):
+        change = lambda cookie=None, current=PASSWORD, new="ein-neues-passwort", **h: self.call(
+            "POST", "/sd/api/password", {"current": current, "password": new}, cookie, **h)[0].status
+        self.assertEqual(change(), 401)
+        self.assertEqual(self.call("GET", "/sd/password")[0].status, 401)
+        cookie = self.sign_in()
+        self.assertEqual(change(cookie, Origin="https://boese.example"), 403)
+        self.assertEqual(change(cookie, current="falsch"), 403)
+        for new in ("kurz", PASSWORD, "x" * 1025, None, 5):
+            self.assertEqual(change(cookie, new=new), 400, new)
+        self.assertEqual(self.call("GET", "/", cookie=cookie)[0].status, 200)
+        self.sign_in()
 
     def test_proxy_hides_the_session(self):
         cookie = self.sign_in()

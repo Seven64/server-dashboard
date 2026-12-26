@@ -16,6 +16,7 @@ const state = {
 const status = h('div', { class: 'sd-status', role: 'status' })
 const info = h('div', { class: 'sd-status-info' })
 const logout = h('button', { type: 'button', class: 'sd-btn sd-btn-small sd-btn-quiet', onclick: async () => { await api('logout'); location.replace('/sd/login') } }, 'Abmelden')
+const password = h('a', { class: 'sd-btn sd-btn-small sd-btn-quiet', href: '/sd/password' }, 'Passwort ändern')
 function say(kind, text) {
   const [cls, name] = { S: ['sd-ok', 'Erfolg'], W: ['sd-warn', 'Warnung'], E: ['sd-error', 'Fehler'], I: ['', 'Info'] }[kind]
   status.replaceChildren(h('span', { class: `sd-badge ${cls}`, title: name }, kind), h('span', {}, text))
@@ -513,7 +514,7 @@ let current = null, leave = null, root = null
 function sync() {
   const page = document.querySelector('#inner_wrapper > div'), footer = document.getElementById('footer')
   const tab = document.querySelector('#tabs [role="tab"][aria-selected="true"]')?.textContent
-  if (footer && !footer.contains(status)) footer.append(status, info, logout)
+  if (footer && !footer.contains(status)) footer.append(status, info, password, logout)
   if (!page || !tab || (tab === current && root?.isConnected)) return
   leave?.()
   root?.remove()

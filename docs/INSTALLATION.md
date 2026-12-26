@@ -39,13 +39,21 @@ bash deploy/install.sh
 
 Einen anderen Port setzt du mit `bash deploy/install.sh --port 8443`. Er bleibt bei späteren Updates erhalten.
 
-## 3. Passwort setzen
+## 3. Erste Anmeldung
+
+Beim ersten Einrichten gibt das Skript einmalig ein zufälliges Passwort aus:
+
+```
+INITIALPASSWORT: xxxxx-xxxxx-xxxxx-xxxxx
+```
+
+Damit meldest du dich an. Das Dashboard öffnet sich erst, wenn du ein eigenes Passwort mit mindestens 12 Zeichen gesetzt hast. Später änderst du es unten rechts über „Passwort ändern“.
+
+Initialpasswort verloren? Dann setzt du auf dem Server direkt ein eigenes:
 
 ```bash
 ssh -t root@203.0.113.10 serverdash-passwort
 ```
-
-Mindestens 12 Zeichen. Solange kein Passwort gesetzt ist, lässt das Dashboard niemanden hinein. Derselbe Befehl ändert das Passwort später und beendet alle offenen Sitzungen.
 
 ## 4. Zugang wählen
 
@@ -53,10 +61,16 @@ Der Webdienst lauscht auf Port 9443 und spricht nur HTTPS. Das Zertifikat ist se
 
 **Tailscale (empfohlen).** Ist der Server in deinem Tailnet, öffnest du `https://<Tailscale-IP>:9443`. Kein Port muss ins Internet offen sein.
 
-**Cloudflare-Tunnel.** Im Cloudflare-Dashboard unter Zero Trust, Networks, Tunnels beim Tunnel dieses Servers einen Public Hostname anlegen:
+**Cloudflare-Tunnel.** Im Cloudflare-Dashboard den Tunnel dieses Servers öffnen und eine Route vom Typ „Published application“ hinzufügen (früher „Public Hostname“):
 
-- Service: `https://localhost:9443`
-- Additional settings, TLS: „No TLS Verify“ einschalten (betrifft nur die Strecke auf dem Server selbst)
+| Feld | Wert |
+|---|---|
+| Subdomain, Domain | ein freier Name, zum Beispiel `dashboard` und `example.org` |
+| Path | leer |
+| Service | `https://localhost:9443` |
+| Additional application settings, TLS | Zertifikatsprüfung ausschalten („No TLS Verify“ oder „Disable TLS certificate verification“) |
+
+`localhost` stimmt, wenn `cloudflared` als Dienst auf demselben Server läuft. Die Prüfung muss aus sein, weil das Zertifikat selbst erstellt ist. Das betrifft nur die Strecke innerhalb des Servers. Ohne diese Einstellung meldet Cloudflare den Fehler 502.
 
 Damit bekommst du ein gültiges Zertifikat. Die Sperre nach Fehlversuchen nutzt dann die Besucheradresse, die Cloudflare mitschickt. Für mehr Schutz lässt sich Cloudflare Access davorschalten.
 

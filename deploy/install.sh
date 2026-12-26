@@ -67,8 +67,10 @@ if [ ! -e /etc/serverdash/tls/key.pem ]; then
 fi
 
 # ---------- Dienste ----------
-printf '#!/bin/sh\n# Setzt das Passwort des Server-Dashboards\ncd /opt/serverdash && exec python3 -B -m serverdash.auth\n' > /usr/local/sbin/serverdash-passwort
+printf '#!/bin/sh\n# Setzt das Passwort des Server-Dashboards\ncd /opt/serverdash && exec runuser -u serverdash -- python3 -B -m serverdash.auth "$@"\n' > /usr/local/sbin/serverdash-passwort
 chmod 755 /usr/local/sbin/serverdash-passwort
+install -d -m 700 -o serverdash -g serverdash /var/lib/serverdash-web
+initial="$(/usr/local/sbin/serverdash-passwort --initial)"
 install -m 644 deploy/serverdash-*.service /etc/systemd/system/
 systemd-analyze verify /etc/systemd/system/serverdash-*.service
 systemctl daemon-reload
@@ -77,4 +79,7 @@ systemctl restart serverdash-agent serverdash-web
 docker compose --project-directory /opt/serverdash --progress quiet up -d
 
 echo "EINGERICHTET: https://$address:$port"
-[ -e /etc/serverdash/auth.json ] || echo "Als Nächstes das Passwort setzen: serverdash-passwort"
+if [ -n "$initial" ]; then
+  echo "INITIALPASSWORT: $initial"
+  echo "Es gilt nur für die erste Anmeldung, danach verlangt das Dashboard ein eigenes."
+fi

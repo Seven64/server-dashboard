@@ -8,6 +8,8 @@
 
 **Container und Dienste.** Stop und Neustart fragen nach. Diese Einträge sind geschützt, weil du dich sonst aussperren würdest: SSH, Tailscale, Netzwerk- und Systemdienste, Docker, der Homepage-Container und das Dashboard selbst.
 
+**Passwort ändern.** Unten rechts neben „Abmelden“. Verlangt das bisherige Passwort und meldet alle anderen Geräte ab. Fehlversuche zählen wie bei der Anmeldung.
+
 **Tastatur.** Auf der Seite lostippen öffnet die Schnellsuche von Homepage.
 
 ## Sicherheitsbericht und Updates
@@ -42,7 +44,8 @@ Weitere Produkte mit abweichenden Namen ergänzt du in `serverdash/bsi.py` in de
 | `serverdash-agent` | root, damit der Scan alles sieht; Dateisystem schreibgeschützt, kein Netzwerk, feste Liste von Befehlen |
 | `serverdash-update` | root mit vollem Zugriff, läuft nur während eines Updates; nimmt nur Namen an, für die der Agent selbst ein Update festgestellt hat |
 
-- Das Passwort liegt nur als scrypt-Hash in `/etc/serverdash/auth.json`.
+- Das Passwort liegt nur als scrypt-Hash in `/var/lib/serverdash-web/auth.json`.
+- Mit dem Initialpasswort lässt sich nichts öffnen außer der Seite zum Ändern.
 - Nach 5 Fehlversuchen ist die Adresse 15 Minuten gesperrt.
 - Sitzungen enden nach 1 Stunde ohne Bedienung, spätestens nach 12 Stunden.
 - Wer angemeldet ist, sieht alle Dateinamen und Logs und kann Dienste stoppen. Behandle das Passwort wie einen Root-Zugang.
@@ -53,9 +56,9 @@ Weitere Produkte mit abweichenden Namen ergänzt du in `serverdash/bsi.py` in de
 | Pfad | Inhalt |
 |---|---|
 | `/opt/serverdash` | Programm und Compose-Datei |
-| `/etc/serverdash` | Passwort-Hash, Zertifikat, Port (`web.env`), Homepage-Konfiguration |
+| `/etc/serverdash` | Zertifikat, Port (`web.env`), Homepage-Konfiguration |
 | `/var/lib/serverdash` | Verlauf, letzter Scan, letztes Update |
-| `/var/lib/serverdash-web` | BSI-Meldungen |
+| `/var/lib/serverdash-web` | Passwort-Hash, BSI-Meldungen |
 
 ## Fehlersuche
 
@@ -64,13 +67,14 @@ Weitere Produkte mit abweichenden Namen ergänzt du in `serverdash/bsi.py` in de
 | Seite lädt gar nicht | Firewall oder Dienst: `systemctl status serverdash-web` |
 | „Homepage startet gerade oder ist gestoppt“ | `docker logs homepage`, dann `docker compose --project-directory /opt/serverdash up -d` |
 | „Der Agent antwortet nicht“ | `journalctl -u serverdash-agent -n 50` |
+| Cloudflare zeigt Fehler 502 | In der Route des Tunnels die Zertifikatsprüfung ausschalten und als Service `https://localhost:9443` eintragen |
 | Passwort vergessen oder gesperrt | auf dem Server `serverdash-passwort`; `systemctl restart serverdash-web` hebt die Sperre auf |
 | Warnung zu einer Paketquelle | meist ein abgelaufener Schlüssel: `apt-get update` nennt ihn, der Anbieter der Quelle erklärt den Tausch |
 | Update bricht ab | Das Protokoll steht im Dialog und in `/var/lib/serverdash/update.log` |
 
 ## Entwickeln
 
-`tests/dev.py` startet den Webdienst lokal auf `http://localhost:9500` mit einem Testpasswort (steht in der Datei) und spricht über einen SSH-Tunnel mit einem echten Server. Den Tunnel-Befehl nennt der Kopf der Datei. `tests/flow.js`, `tests/looks.js` und `tests/update.js` sind Klickstrecken für Playwright.
+`tests/dev.py` startet den Webdienst lokal auf `http://localhost:9500` mit einem Testpasswort (steht in der Datei) und spricht über einen SSH-Tunnel mit einem echten Server. Den Tunnel-Befehl nennt der Kopf der Datei. `tests/flow.js`, `tests/looks.js`, `tests/password.js` und `tests/update.js` sind Klickstrecken für Playwright.
 
 Die Homepage-Version ist in `deploy/compose.yaml` festgelegt, weil das Layout an ihrem Markup hängt. Prüfe nach einer Anhebung alle Reiter hell, dunkel und in Smartphone-Breite. Neue Reiter brauchen einen Eintrag in `homepage/settings.yaml` und eine Funktion in `VIEWS` (`serverdash/static/app.js`).
 

@@ -1,6 +1,6 @@
 """Passwort, Sitzungen und Sperre nach Fehlversuchen.
 
-Passwort setzen (auf dem Server, im Terminal): serverdash-passwort
+Ändern: im Dashboard über "Passwort ändern" oder auf dem Server mit serverdash-passwort.
 """
 import getpass
 import hashlib
@@ -12,8 +12,8 @@ import sys
 import threading
 import time
 
-AUTH_FILE = os.environ.get("SERVERDASH_AUTH", "/etc/serverdash/auth.json")
-MIN_LENGTH = 12
+AUTH_FILE = os.environ.get("SERVERDASH_AUTH", "/var/lib/serverdash-web/auth.json")
+MIN_LENGTH, MAX_LENGTH = 12, 1024
 SESSION_IDLE = 60 * 60
 SESSION_MAX = 12 * 3600
 TRIES = 5
@@ -27,25 +27,32 @@ def digest(password, salt):
 
 
 def load():
+    """(Salz, Hash, ist noch das Initialpasswort); None, wenn keines gesetzt ist."""
     try:
         with open(AUTH_FILE, encoding="utf-8") as f:
             data = json.load(f)
-        return bytes.fromhex(data["salt"]), bytes.fromhex(data["hash"])
+        return bytes.fromhex(data["salt"]), bytes.fromhex(data["hash"]), data.get("initial", False)
     except (OSError, ValueError, KeyError):
         return None
 
 
-def save(password):
+def save(password, initial=False):
     salt = secrets.token_bytes(16)
-    data = json.dumps({"salt": salt.hex(), "hash": digest(password, salt).hex()})
+    data = json.dumps({"salt": salt.hex(), "hash": digest(password, salt).hex(), "initial": initial})
     tmp = AUTH_FILE + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(data)
-    if os.name == "posix":
-        os.chown(tmp, 0, os.stat(os.path.dirname(AUTH_FILE)).st_gid)
-        os.chmod(tmp, 0o640)
     os.replace(tmp, AUTH_FILE)
+
+
+def create_initial():
+    """Zufälliges Initialpasswort, nur wenn noch keines gesetzt ist. Ohne leicht verwechselbare Zeichen."""
+    if load():
+        return None
+    password = "-".join("".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(5)) for _ in range(4))
+    save(password, initial=True)
+    return password
 
 
 class Auth:
@@ -65,10 +72,10 @@ class Auth:
                 return 0
             return int(left) + 1 if count >= TRIES else 0
 
-    def login(self, password, ip):
-        """Token bei Erfolg, sonst None."""
+    def verify(self, password, ip):
+        """Der gespeicherte Hash, wenn das Passwort stimmt, sonst None. Zählt Fehlversuche."""
         stored = load()
-        if not stored or not isinstance(password, str) or len(password) > 1024:
+        if not stored or not isinstance(password, str) or len(password) > MAX_LENGTH:
             return None
         with self.lock:  # vor dem Prüfen zählen, damit parallele Versuche die Sperre nicht umgehen
             if len(self.fails) > 10000:
@@ -78,13 +85,28 @@ class Auth:
                 return None
         if not hmac.compare_digest(digest(password, stored[0]), stored[1]):
             return None
+        with self.lock:
+            self.fails.pop(ip, None)
+        return stored[1]
+
+    def login(self, password, ip):
+        """Token bei Erfolg, sonst None."""
+        stored = self.verify(password, ip)
+        if not stored:
+            return None
         token = secrets.token_urlsafe(32)
         now = self.clock()
         with self.lock:
-            self.fails.pop(ip, None)
             self.sessions = {k: s for k, s in self.sessions.items() if self.valid(s, now)}
-            self.sessions[self.key(token)] = [now, now, stored[1]]
+            self.sessions[self.key(token)] = [now, now, stored]
         return token
+
+    def change(self, current, new, ip):
+        """Neues Passwort setzen. Beendet alle Sitzungen und liefert das Token einer neuen; None, wenn das alte nicht stimmt."""
+        if not self.verify(current, ip):
+            return None
+        save(new)
+        return self.login(new, ip)
 
     @staticmethod
     def key(token):
@@ -114,11 +136,25 @@ class Auth:
             self.sessions.pop(self.key(token or ""), None)
 
 
+def problem(new, current=None):
+    """Warum sich das neue Passwort nicht eignet; leer, wenn es passt."""
+    if not isinstance(new, str) or len(new) < MIN_LENGTH:
+        return f"Das neue Passwort braucht mindestens {MIN_LENGTH} Zeichen."
+    if len(new) > MAX_LENGTH:
+        return "Das neue Passwort ist zu lang."
+    return "Das neue Passwort ist dasselbe wie das bisherige." if new == current else ""
+
+
 def main():
+    if sys.argv[1:] == ["--initial"]:
+        password = create_initial()
+        if password:
+            print(password)
+        return
     print("Neues Passwort für das Server-Dashboard (mindestens 12 Zeichen, die Eingabe bleibt unsichtbar)")
     first = getpass.getpass("Passwort: ")
-    if len(first) < MIN_LENGTH:
-        sys.exit("Zu kurz. Es wurde nichts geändert.")
+    if problem(first):
+        sys.exit(problem(first) + " Es wurde nichts geändert.")
     if first != getpass.getpass("Wiederholen: "):
         sys.exit("Die Eingaben stimmen nicht überein. Es wurde nichts geändert.")
     save(first)

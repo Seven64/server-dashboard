@@ -20,3 +20,7 @@ button:hover { background: var(--accent-hover); }
 button:disabled { background: var(--sunken); color: var(--ink-muted); cursor: default; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #error { min-height: 20px; margin: var(--space-1) 0 var(--space-3); font-size: var(--text-sm); color: var(--error); }
+input + label { margin-top: var(--space-3); }
+.hint { margin: var(--space-4) 0 var(--space-3); font-size: var(--text-sm); color: var(--ink-muted); }
+a { color: var(--accent); font-size: var(--text-sm); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
