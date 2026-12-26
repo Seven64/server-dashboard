@@ -1,0 +1,41 @@
+[Unit]
+Description=Server-Dashboard: Webdienst (Login, HTTPS, BSI-Abruf)
+After=network-online.target serverdash-agent.service
+Wants=network-online.target serverdash-agent.service
+
+[Service]
+ExecStart=/usr/bin/python3 -m serverdash.web
+WorkingDirectory=/opt/serverdash
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-/etc/serverdash/web.env
+User=serverdash
+Group=serverdash
+StateDirectory=serverdash-web
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+MemoryMax=250M
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

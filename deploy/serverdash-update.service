@@ -1,0 +1,12 @@
+[Unit]
+Description=Server-Dashboard: ein angefordertes Update installieren
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m serverdash.update
+WorkingDirectory=/opt/serverdash
+Environment=PYTHONDONTWRITEBYTECODE=1
+TimeoutStartSec=45min
+# Kein [Install]: Der Agent startet diesen Dienst nur auf Knopfdruck. Pakete installieren braucht vollen Zugriff,
+# deshalb liegt es hier und nicht im schreibgeschützten Agenten.

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+/tests/dev-state/
+/tests/shots.js
+/docs-tmp/
+/.playwright-mcp/
+/.remember/
+/.claude/

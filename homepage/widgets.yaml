@@ -1,0 +1,11 @@
+- logo:
+    icon: /sd/static/mark.svg
+- greeting:
+    text_size: md
+    text: Server
+- datetime:
+    text_size: md
+    locale: de
+    format:
+      dateStyle: full
+      timeStyle: short

@@ -1,0 +1,38 @@
+# Homepage 2.11. Das Layout selbst liegt in custom.css, die Server-Module lädt custom.js.
+title: Server
+description: Speicher, Verbrauch, Container, Dienste und Sicherheit
+favicon: /sd/static/mark.svg
+language: de
+color: slate
+fullWidth: true
+headerStyle: clean
+statusStyle: dot
+disableCollapse: true
+hideVersion: true
+disableUpdateCheck: true
+disableIndexing: true
+target: _blank
+quicklaunch:
+  searchDescriptions: true
+  hideInternetSearch: true
+  showSearchSuggestions: false
+# Reiter entstehen aus "tab". Die Namen müssen zu VIEWS in serverdash/static/app.js passen.
+layout:
+  Anwendungen:
+    tab: Übersicht
+    style: row
+    columns: 4
+  Webseiten:
+    tab: Übersicht
+    style: row
+    columns: 4
+  Modul Belegung:
+    tab: Belegung
+  Modul Verbrauch:
+    tab: Verbrauch
+  Modul Container:
+    tab: Container
+  Modul Dienste:
+    tab: Dienste
+  Modul Sicherheit:
+    tab: Sicherheit

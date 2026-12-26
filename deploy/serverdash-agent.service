@@ -1,0 +1,37 @@
+[Unit]
+Description=Server-Dashboard: Agent (Messwerte, Start/Stop, Logs)
+After=docker.service
+
+[Service]
+ExecStart=/usr/bin/python3 -m serverdash.agent
+WorkingDirectory=/opt/serverdash
+Environment=PYTHONDONTWRITEBYTECODE=1
+Group=serverdash
+RuntimeDirectory=serverdash
+RuntimeDirectoryMode=0750
+StateDirectory=serverdash
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+MemoryMax=300M
+# Läuft als root, damit der Belegungs-Scan alles sieht. Dafür ist das ganze Dateisystem schreibgeschützt
+# (außer /var/lib/serverdash und /run/serverdash) und Netzwerkzugriff gesperrt.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

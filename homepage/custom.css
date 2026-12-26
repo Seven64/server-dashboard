@@ -1,0 +1,3 @@
+/* Homepage lädt diese Datei selbst. Der Inhalt liegt beim Dashboard, damit Login und Seite dasselbe Theme nutzen. */
+@import url('/sd/static/theme.css');
+@import url('/sd/static/app.css');

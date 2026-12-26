@@ -1,0 +1,29 @@
+# Homepage läuft nur auf 127.0.0.1:3010. Nach außen spricht ausschließlich serverdash-web (Login, HTTPS).
+# Host-Netz, damit die Statuspunkte auch Anwendungen prüfen können, die nur lokal lauschen.
+name: serverdash
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:v2.11.0
+    container_name: homepage
+    network_mode: host
+    environment:
+      HOSTNAME: 127.0.0.1
+      PORT: "3010"
+      HOMEPAGE_ALLOWED_HOSTS: 127.0.0.1:3010
+      LOG_TARGETS: stdout
+      PUID: ${PUID}
+      PGID: ${PGID}
+    volumes:
+      - /etc/serverdash/homepage:/app/config
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    # Das Layout hängt am Markup dieser Version, deshalb kein automatisches Update durch Watchtower
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+    restart: unless-stopped
