@@ -170,6 +170,14 @@ class WebTest(unittest.TestCase):
         self.assertEqual(before, (len(FakeAgent.seen), len(FakeHomepage.seen)))
         self.assertEqual(self.call("GET", "/sd/login")[0].status, 200)
 
+    def test_no_stale_interface_after_updates(self):
+        cookie = self.sign_in()
+        for path in ("/sd/static/app.js", "/sd/static/v2/app.js", "/sd/static/v2/app.css", "/sd/static/login.js"):
+            res, body = self.call("GET", path, cookie=cookie)
+            self.assertEqual((res.status, res.getheader("Cache-Control")), (200, "no-store"), path)
+        self.assertEqual(self.call("GET", "/sd/static/v2/app.js")[0].status, 401)
+        self.assertEqual(self.call("GET", "/sd/static/v2/../web.py", cookie=cookie)[0].status, 404)
+
     def test_initial_password_opens_nothing_but_the_change(self):
         self.addCleanup(auth.save, PASSWORD)
         auth.save(PASSWORD, initial=True)

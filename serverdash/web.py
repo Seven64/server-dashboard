@@ -135,6 +135,7 @@ class Handler(BaseHTTPRequestHandler):
         if body is None:
             return self.json(413, {"error": "Anfrage zu groß."})
         path, post = urllib.parse.urlsplit(self.path).path, self.command == "POST"
+        path = re.sub(r"^/sd/static/v\d+/", "/sd/static/", path)  # Versionsnummer nur gegen alte Kopien im Browser
         if post and not self.same_origin():
             return self.json(403, {"error": "Anfrage von einer fremden Seite abgelehnt."})
         if path.startswith("/sd/static/") and path[11:] in PUBLIC:
@@ -243,8 +244,9 @@ class Handler(BaseHTTPRequestHandler):
         path = os.path.join(STATIC, name)
         if not re.fullmatch(r"[a-z0-9_-]+\.(js|css|html|svg)", name) or not os.path.isfile(path):
             return self.json(404, {"error": "Nicht gefunden."})
+        # Bewusst no-store: Aus no-cache macht Cloudflare bei .js und .css "4 Stunden behalten", dann bliebe nach Updates die alte Oberfläche
         with open(path, "rb") as f:
-            self.send(200, f.read(), TYPES[name.rpartition(".")[2]] + "; charset=utf-8", cache="no-cache")
+            self.send(200, f.read(), TYPES[name.rpartition(".")[2]] + "; charset=utf-8")
 
     def homepage(self, body):
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}

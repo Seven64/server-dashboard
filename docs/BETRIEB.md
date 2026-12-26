@@ -104,6 +104,7 @@ Weitere Produkte mit abweichenden Namen ergänzt du in `serverdash/bsi.py` in de
 | „Homepage startet gerade oder ist gestoppt“ | `docker logs homepage`, dann `docker compose --project-directory /opt/serverdash up -d` |
 | „Der Agent antwortet nicht“ | `journalctl -u serverdash-agent -n 50` |
 | Tunnel-Routen fehlen im Reiter Webseiten | `ss -tlnp \| grep cloudflared` muss eine Adresse auf `127.0.0.1` zeigen. Läuft `cloudflared` in einem Container, sieht das Dashboard seine Routen nicht |
+| Nach einem Update fehlt etwas Neues in der Oberfläche | Seite mit Strg+F5 neu laden. Hilft das nicht, in Cloudflare unter Caching den Cache leeren |
 | Cloudflare zeigt Fehler 502 | In der Route des Tunnels die Zertifikatsprüfung ausschalten und als Service `https://localhost:9443` eintragen |
 | Passwort vergessen oder gesperrt | auf dem Server `serverdash-passwort`; `systemctl restart serverdash-web` hebt die Sperre auf |
 | Warnung zu einer Paketquelle | meist ein abgelaufener Schlüssel: `apt-get update` nennt ihn, der Anbieter der Quelle erklärt den Tausch |
